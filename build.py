@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Turn the Markdown files in posts/ into web pages, and list them on the main page.
 
-Run it after adding or changing a post:  python3 build.py
+Run it after changing a post or anything in assets/:  python3 build.py
 It needs pandoc (https://pandoc.org).
 """
-import datetime, html, json, pathlib, re, shutil, subprocess, sys
+import datetime, hashlib, html, json, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 NEEDED = ("title", "date", "authors", "tags", "summary")
@@ -67,6 +67,13 @@ def fill(text, name, content):
     return new
 
 
+def stamp(text):
+    """Give each style and script file an address that changes with its content, so no browser pairs a new page with an old saved file."""
+    def one(m):
+        return f"{m[1]}?v={hashlib.sha256((ROOT / m[1]).read_bytes()).hexdigest()[:8]}"
+    return re.sub(r"(assets/[\w.-]+\.(?:css|js))(?:\?v=\w+)?(?=\")", one, text)
+
+
 def main():
     posts = [read(p) for p in sorted((ROOT / "posts").glob("*.md"))]
     posts.sort(key=lambda p: p["date"], reverse=True)
@@ -78,14 +85,14 @@ def main():
         shutil.rmtree(out)
     for slug, text in pages.items():
         (out / slug).mkdir(parents=True)
-        (out / slug / "index.html").write_text(text, encoding="utf-8")
+        (out / slug / "index.html").write_text(stamp(text), encoding="utf-8")
     listed = [dict(url=f"research/{p['slug']}/", title=html.escape(p["title"]), date=p["date"], sum=html.escape(p["summary"]),
                    tags=[html.escape(t) for t in p["tags"]], pic=picture(p["slug"])) for p in posts]
     data = json.dumps(listed, ensure_ascii=False, indent=1).replace("</", "<\\/")
     index = (ROOT / "index.html").read_text(encoding="utf-8")
     index = fill(index, "posts", f'<script type="application/json" id="posts">\n{data}\n</script>\n')
     latest = f'<p id="latest">New Reading: <a href="{listed[0]["url"]}">{listed[0]["title"]}</a></p>\n' if listed else ""
-    (ROOT / "index.html").write_text(fill(index, "latest", latest), encoding="utf-8")
+    (ROOT / "index.html").write_text(stamp(fill(index, "latest", latest)), encoding="utf-8")
     print(f"Built {len(posts)} post{'' if len(posts) == 1 else 's'}: " + ", ".join(p["slug"] for p in posts))
 
 

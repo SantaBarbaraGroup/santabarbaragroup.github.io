@@ -10,4 +10,6 @@
 
 The pages in `research/` are made by `build.py`, so change the files in `posts/` instead.
 
+Also run `python3 build.py` after changing a `.css` or `.js` file in `assets/`. It marks the file as new, so visitors don't get an old saved copy.
+
 The font is made from STIX Two Text; its license is in `assets/fonts/OFL.txt`.
