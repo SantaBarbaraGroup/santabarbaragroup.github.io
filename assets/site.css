@@ -1,0 +1,24 @@
+/* Light weights made from STIX Two Text. Licence: fonts/OFL.txt */
+@font-face{font-family:"SBG Serif Light";src:url(fonts/sbg-serif-light.woff) format("woff");font-display:swap}
+@font-face{font-family:"SBG Serif Thin";src:url(fonts/sbg-serif-thin.woff) format("woff");font-display:swap}
+
+:root{color-scheme:light;--bg:#fbfaf7;--ink:#1d1d1f;--soft:#66645f}
+:root[data-mode=dark]{color-scheme:dark;--bg:#0d0e10;--ink:#eceae5;--soft:#a09d96}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "SBG Serif Light","Times New Roman",Times,serif;display:flex;flex-direction:column;overflow-x:clip}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+header{position:relative;z-index:2;display:flex;justify-content:flex-end;align-items:center;gap:26px;padding:12px max(3vw,16px)}
+nav{display:flex;gap:26px}
+nav a{color:var(--soft);text-decoration:none;line-height:44px}
+nav a[aria-current]{color:var(--ink)}
+nav a[href]:hover{color:var(--ink)}
+#mode{font:inherit;color:inherit;background:none;border:0;cursor:pointer;width:44px;height:44px;padding:0;display:grid;place-items:center}
+
+/* Home */
+.stage{flex:1;position:relative;min-height:360px}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;mask-image:linear-gradient(transparent 17%,#000 36%)}
+#mesh{pointer-events:none}
+#art{cursor:grab;touch-action:pan-y;outline-offset:-3px}
+.stage h1{pointer-events:none;position:absolute;left:50%;top:9%;transform:translate(-50%,-50%);margin:0;font-weight:400;font-family:"SBG Serif Thin","Times New Roman",Times,serif;font-size:clamp(38px,6.6vw,92px);line-height:1;letter-spacing:-.025em;text-align:center;width:max-content;max-width:94vw;text-wrap:balance}
