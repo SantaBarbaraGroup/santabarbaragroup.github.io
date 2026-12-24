@@ -120,29 +120,56 @@ function lit(r,t){const c=r.cum,L=c.length-1,n=(t-r.t0)/STEP;if(n<=0)return null
 // ---- The mesh, drawn on the graphics chip. About 100,000 cells, far too many for the 2D canvas.
 const mesh=(()=>{const g=gv.getContext('webgl2',{antialias:true,premultipliedAlpha:true});if(!g)return null;
  const VS=`#version 300 es
- precision highp float;layout(location=0)in float z;layout(location=1)in float past;layout(location=2)in vec4 T;layout(location=3)in vec4 A;layout(location=4)in vec2 g;layout(location=5)in float heat;
- uniform int M;uniform float K,t,S,cam,tall;uniform vec2 yaw,pitch,o,wh;out vec2 q;out float w,hz,hot;out vec2 sl;
+ precision highp float;layout(location=0)in float z;layout(location=1)in float past;layout(location=2)in vec4 T;layout(location=3)in vec4 A;layout(location=4)in vec2 g;layout(location=5)in float heat;layout(location=6)in vec3 peak;
+ uniform int M;uniform float K,t,S,cam,tall;uniform vec2 yaw,pitch,o,wh;uniform vec3 mp;uniform vec4 pick;uniform float rim,grow,piv;out vec2 q;out float w,hz,hot,up,sel;out vec2 wp;out vec2 sl;
  void main(){vec2 c=vec2(gl_VertexID%(M+1),gl_VertexID/(M+1)),p=c/float(M)*6.4-3.2;q=c/K;
   vec4 a=A*smoothstep(0.,1.,(t-T)/.35);vec4 e=a*mix(vec4(1.),smoothstep(.35,1.,A),past)*exp(-max(t-T,0.)/1.5);hot=max(heat*exp(-t/1.5),max(max(e.x,e.y),max(e.z,e.w)));w=max(past,max(max(a.x,a.y),max(a.z,a.w)));
-  float x=p.x*yaw.x-p.y*yaw.y,y=p.x*yaw.y+p.y*yaw.x,Z=z*tall,f=cam/(cam+y*pitch.x-Z*pitch.y);hz=z;sl=vec2(g.x*yaw.x-g.y*yaw.y,g.x*yaw.y+g.y*yaw.x)*tall;
+  float rr=smoothstep(0.,1.,mp.z*1.5-length(p)*.16)*(1.-smoothstep(2.45,2.85,length(p))),zz=mix(z,rim,mp.x)+peak.x*rr*grow;vec2 gg=g*(1.-mp.x)+peak.yz*rr*grow;
+  w=mix(w,1.-smoothstep(2.65,3.18,length(p)),mp.y);hot*=1.-mp.y;up=peak.x*rr;sel=pick.z*exp(-dot(p-pick.xy,p-pick.xy)/pick.w);wp=p;
+  float x=p.x*yaw.x-p.y*yaw.y,y=p.x*yaw.y+p.y*yaw.x,Z=zz*tall-piv,f=cam/(cam+y*pitch.x-Z*pitch.y);hz=zz;sl=vec2(gg.x*yaw.x-gg.y*yaw.y,gg.x*yaw.y+gg.y*yaw.x)*tall;
   vec2 s=o+vec2(x,-(y*pitch.y+Z*pitch.x))*S*f;gl_Position=vec4(s.x/wh.x*2.-1.,1.-s.y/wh.y*2.,0.,1.);}`;
+ const LINES=` // Lines of the grid. Where they would crowd together, every second line fades out, then every fourth.
+ float rule(float q,float f,float s){f=max(f/s,1e-5);q/=s;return mix(min(1.,lw)*clamp(max(lw,1.)*.5+.5-abs(fract(q+.5)-.5)/f,0.,1.),min(1.,lw*f),smoothstep(.4,.9,f));}
+ float thin(float q,float f){float v=max(0.,log2(max(f,1e-5)/.24)),s=exp2(floor(v));return max(rule(q,f,s)*(1.-fract(v)),rule(q,f,s*2.));}
+ // The circle around each group of posts.
+ float circles(vec2 p,float up){float edge=0.;for(int i=0;i<rings;i++){float d=length(p-ring[i].xy)-ring[i].z,e=max(fwidth(d),1e-5)*px;bool me=i==lead;
+   edge=max(edge,(1.-smoothstep(.35,1.1,abs(d)/e))*(me?1.:.6));edge=max(edge,(1.-smoothstep(-1.,1.,d/e))*(me?.16:.07)*(1.-smoothstep(.1,.4,up)));}return edge;}
+`;
  // Each cell is slightly see-through, with a thin line along its edges.
  const FS=`#version 300 es
- precision highp float;in vec2 q,sl;in float w,hz,hot;uniform vec3 tint;uniform float gs,lw,la,night;uniform vec3 bg,ink,strong;out vec4 c;
- void main(){vec2 f=max(fwidth(q),1e-5),d=abs(fract(q+.5)-.5)/f;if(w<.004)discard;
-  vec2 l=min(1.,lw)*clamp(max(lw,1.)*.5+.5-d,0.,1.);l=mix(l,min(vec2(1.),lw*f),smoothstep(.4,.9,f));
+ precision highp float;in vec2 q,sl;in float w,hz,hot,up,sel;in vec2 wp;uniform vec3 mp,ring[16];uniform int rings,lead;uniform float px;uniform vec3 tint;uniform float gs,lw,la,night;uniform vec3 bg,ink,strong;out vec4 c;
+${LINES} void main(){vec2 f=max(fwidth(q),1e-5),d=abs(fract(q+.5)-.5)/f;if(w<.004)discard;
+  vec2 l=min(1.,lw)*clamp(max(lw,1.)*.5+.5-d,0.,1.);l=mix(l,min(vec2(1.),lw*f),smoothstep(.4,.9,f));if(mp.x>0.)l=mix(l,vec2(thin(q.x,f.x),thin(q.y,f.y)),mp.x);
   // Light from one side. tone: 0 is left pale, 1 is darkest (or brightest, in dark mode).
   float lit=dot(normalize(vec3(-sl,1.)),vec3(-.66,.3,.69)),
    side=clamp((night>.5?.6+(lit-.69)*.95:.42+(.69-lit)*.75),0.,1.),tone=side;
   float a=(1.-(1.-l.x)*(1.-l.y))*la*(.32+.88*tone+night*.35*tone);vec3 li=mix(ink,strong,tone*mix(.55,.8,night)),fi=mix(bg,strong,tone*tone*mix(.42,.5,night));
   // Colour from the paths of rays and from depth.
-  float am=max(clamp(hot*1.15,0.,1.),.95*(1.-smoothstep(-.15,1.05,hz)));vec3 deep=mix(tint,strong,.22*tone*(1.-night));
+  float am=max(clamp(hot*1.15,0.,1.),.95*(1.-smoothstep(-.15,1.05,hz)));am=mix(am,max(.62*smoothstep(.12,.7,up),min(1.,sel*1.3)*smoothstep(.02,.3,up)),mp.x);vec3 deep=mix(tint,strong,.22*tone*(1.-night));
   li=mix(li,deep,am);fi=mix(fi,mix(bg,deep,.1+.42*tone),am);a=min(1.,a*(1.+.35*am));
-  a=min(1.,a*w*gs);float b=mix(.45,.6,tone)*w*gs*(1.-a);c=vec4(li*a+fi*b,a+b);}`;
- let U,buf,shown;
- const init=()=>{const p=g.createProgram();for(const [k,src] of [[g.VERTEX_SHADER,VS],[g.FRAGMENT_SHADER,FS]]){const s=g.createShader(k);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS)&&!g.isContextLost())console.error(g.getShaderInfoLog(s));g.attachShader(p,s)}
-  g.linkProgram(p);g.useProgram(p);U=new Proxy({},{get:(o,k)=>o[k]??=g.getUniformLocation(p,k)});
-  buf=[1,1,4,4,2,1].map((n,i)=>{const b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.enableVertexAttribArray(i);g.vertexAttribPointer(i,n,g.FLOAT,false,0,0);return b});
+  a=min(1.,a*w*gs);float b=mix(.45,.6,tone)*w*gs*(1.-a);c=vec4(li*a+fi*b,a+b);
+  float edge=circles(wp,up)*smoothstep(.1,.7,mp.z)*w;c=vec4(tint,1.)*edge+c*(1.-edge);}`;
+ // The ground beyond the mesh, worked out for every pixel below the horizon.
+ const FAR=`#version 300 es
+ precision highp float;uniform vec2 yaw,pitch,o,wh;uniform vec3 mp,ring[16];uniform int M,rings,lead;uniform float K,S,cam,z0,reach,sharp,px,lw,la,night;uniform vec3 tint,bg,ink,strong;out vec4 c;
+${LINES}
+ void main(){vec2 s=vec2(gl_FragCoord.x/sharp,wh.y-gl_FragCoord.y/sharp);float V=(o.y-s.y)/S,h=cam*pitch.y-V*pitch.x,sky=h*S*sharp/pitch.x;
+  float y=(V*(cam-z0*pitch.y)-cam*z0*pitch.x)/max(h,1e-5),x=(s.x-o.x)/S*(cam+y*pitch.x-z0*pitch.y)/cam;
+  vec2 p=vec2(x*yaw.x+y*yaw.y,y*yaw.x-x*yaw.y),q=(p+3.2)/6.4*float(M)/K,f=fwidth(q);float r=length(p);
+  float w=smoothstep(2.65,3.18,r)*(1.-smoothstep(.5*reach,reach,r))*clamp(sky,0.,1.);float edge=(r<4.?circles(p,0.):0.)*smoothstep(.1,.7,mp.z);if(sky<=0.||w<.004)discard;
+  float tone=night>.5?.6:.42,lx=thin(q.x,f.x),ly=thin(q.y,f.y),a=(1.-(1.-lx)*(1.-ly))*la*(.32+.88*tone+night*.35*tone);
+  vec3 li=mix(ink,strong,tone*mix(.55,.8,night)),fi=mix(bg,strong,tone*tone*mix(.42,.5,night));
+  a=min(1.,a);float b=mix(.45,.6,tone)*(1.-a);c=vec4(li*a+fi*b,a+b);c=vec4(tint,1.)*edge+c*(1.-edge);
+  // The mesh fades out over this ground; together they are exactly as strong as either alone.
+  float m=1.-smoothstep(2.65,3.18,r);c*=w/(1.-m*c.a)*mix(1.,.72,smoothstep(5.,60.,r));}`;
+ const FLAT=`#version 300 es
+ void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);}`;
+ let U,F,near3,far3,buf,shown;
+ const groups=U=>{if(window.artMap)circled=artMap.tags;const t=circled.slice(0,16);g.uniform1i(U.rings,t.length);g.uniform1i(U.lead,window.artMap?.lead??-1);if(t.length)g.uniform3fv(U.ring,t.flatMap(q=>[q.x,q.y,q.r]))};
+ const make=(vs,fs)=>{const p=g.createProgram();for(const [k,src] of [[g.VERTEX_SHADER,vs],[g.FRAGMENT_SHADER,fs]]){const s=g.createShader(k);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS)&&!g.isContextLost())console.error(g.getShaderInfoLog(s));g.attachShader(p,s)}
+  g.linkProgram(p);return[p,new Proxy({},{get:(o,k)=>o[k]??=g.getUniformLocation(p,k)})]};
+ const init=()=>{[near3,U]=make(VS,FS);[far3,F]=make(FLAT,FAR);
+  buf=[1,1,4,4,2,1,3].map((n,i)=>{const b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.enableVertexAttribArray(i);g.vertexAttribPointer(i,n,g.FLOAT,false,0,0);return b});
   g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);shown=null};init();
  gv.addEventListener('webglcontextlost',e=>e.preventDefault());gv.addEventListener('webglcontextrestored',()=>{orders.clear();init();if(sc&&still)draw(sc.end)});
  // Cells go from back to front, so nearer ones cover farther ones.
@@ -154,23 +181,72 @@ const mesh=(()=>{const g=gv.getContext('webgl2',{antialias:true,premultipliedAlp
   const b=g.createBuffer();g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,b);g.bufferData(g.ELEMENT_ARRAY_BUFFER,I,g.STATIC_DRAW);orders.set(key,b);return b};
  const sort=(M,sy,cy)=>g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,build(M,(abs(sy)>abs(cy)?4:0)+(sy>0?2:0)+(cy>0?1:0)));
  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
- return{stale(){shown=null},ready(M){for(const k of [1,3,7,5,6,4,2,0])if(!orders.has(M+':'+k)){build(M,k);return false}return true},draw(sc,v){const m=sc.fine;if(shown!=m){[m.z,m.past,m.T,m.A,m.g,m.heat].forEach((d,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buf[i]);g.bufferData(g.ARRAY_BUFFER,d,g.DYNAMIC_DRAW)});shown=m}
-  sort(m.M,v.sy,v.cy);const r=gv.width/wd;g.viewport(0,0,gv.width,gv.height);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);
-  g.uniform1i(U.M,m.M);g.uniform1f(U.K,m.K);g.uniform1f(U.t,v.t);g.uniform1f(U.S,v.S);g.uniform1f(U.cam,v.cam);g.uniform2f(U.yaw,v.cy,v.sy);g.uniform2f(U.pitch,v.cp,v.sp);g.uniform2f(U.o,v.ox,v.oy);g.uniform2f(U.wh,wd,ht);
-  g.uniform1f(U.gs,v.gs);g.uniform1f(U.tall,TALL);g.uniform3fv(U.tint,rgb(look().path));g.uniform1f(U.night,dark?1:0);g.uniform3fv(U.strong,dark?[.93,.93,.91]:[.1,.1,.11]);g.uniform1f(U.lw,v.lw*r);g.uniform1f(U.la,v.la);g.uniform3fv(U.bg,rgb(v.bg));g.uniform3fv(U.ink,rgb(v.ink));
+ return{stale(){shown=null},ready(M){for(const k of [1,3,7,5,6,4,2,0])if(!orders.has(M+':'+k)){build(M,k);return false}return true},draw(sc,v){const m=sc.fine;if(shown!=m){[m.z,m.past,m.T,m.A,m.g,m.heat,land3(m.M)].forEach((d,i)=>{g.bindBuffer(g.ARRAY_BUFFER,buf[i]);g.bufferData(g.ARRAY_BUFFER,d,g.DYNAMIC_DRAW)});shown=m}
+  sort(m.M,v.sy,v.cy);const r=gv.width/view.w;g.viewport(0,0,gv.width,gv.height);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);
+  if(near>0&&flat>.98){const U=F;g.useProgram(far3);g.uniform1i(U.M,m.M);g.uniform1f(U.K,m.K);g.uniform1f(U.S,v.S);g.uniform1f(U.cam,v.cam);g.uniform2f(U.yaw,v.cy,v.sy);g.uniform2f(U.pitch,v.cp,v.sp);g.uniform2f(U.o,v.ox-view.x,v.oy-view.y);g.uniform2f(U.wh,view.w,view.h);
+   g.uniform3f(U.mp,flat,clear,rise);g.uniform1f(U.z0,rimOf(sc.s)*TALL-v.piv);g.uniform1f(U.reach,2.6*exp(near*9));g.uniform1f(U.sharp,r);groups(U);g.uniform1f(U.px,r/zoomed());g.uniform3fv(U.tint,rgb(look().path));g.uniform1f(U.night,dark?1:0);g.uniform3fv(U.strong,dark?[.93,.93,.91]:[.1,.1,.11]);g.uniform1f(U.lw,v.lw*r/zoomed());g.uniform1f(U.la,v.la);g.uniform3fv(U.bg,rgb(v.bg));g.uniform3fv(U.ink,rgb(v.ink));g.drawArrays(g.TRIANGLES,0,3)}
+  g.useProgram(near3);g.uniform1i(U.M,m.M);g.uniform1f(U.K,m.K);g.uniform1f(U.t,v.t);g.uniform1f(U.S,v.S);g.uniform1f(U.cam,v.cam);g.uniform2f(U.yaw,v.cy,v.sy);g.uniform2f(U.pitch,v.cp,v.sp);g.uniform2f(U.o,v.ox-view.x,v.oy-view.y);g.uniform2f(U.wh,view.w,view.h);
+  g.uniform3f(U.mp,flat,clear,rise);g.uniform1f(U.rim,rimOf(sc.s));g.uniform1f(U.grow,fit().tall);g.uniform1f(U.piv,v.piv);g.uniform4f(U.pick,...(chosen||[0,0]),picked,spread);groups(U);g.uniform1f(U.px,r/zoomed());g.uniform1f(U.gs,v.gs);g.uniform1f(U.tall,TALL);g.uniform3fv(U.tint,rgb(look().path));g.uniform1f(U.night,dark?1:0);g.uniform3fv(U.strong,dark?[.93,.93,.91]:[.1,.1,.11]);g.uniform1f(U.lw,v.lw*r/zoomed());g.uniform1f(U.la,v.la);g.uniform3fv(U.bg,rgb(v.bg));g.uniform3fv(U.ink,rgb(v.ink));
   g.drawElements(g.TRIANGLES,m.M*m.M*6,g.UNSIGNED_INT,0)}}})();
 // Heights on a fine mesh. A device that cannot keep up gets half as many lines each way.
 let coarse=false;
+// The map of posts. window.artMap holds its peaks and labels; amount goes from 0 (home art) to 1 (map).
+let amount=0,flat=0,clear=0,rise=0,near=0,chosen=null,picked=0,spread=.05,kept=null,ground=null,groundOf=null,lastMap=0;
+// How the map fits the window: its scale, the tilt, the distance of the eye, and how much heights are
+// stretched. DEPTH sets how fast things shrink with distance. Posts stand between the bottom and the horizon.
+const DEPTH=.17,RIM=2.15,fit=()=>{const small=wd<700,size=wd/(small?6.9:7),front=RIM*DEPTH/(1-RIM*DEPTH),low=ht-(small?170:135),sky=max(60,ht*.13,mapOn()?skyline=barOf()[3]+16:skyline);
+ const drop=min((low-sky)/(1+front),.68*size/DEPTH),lean=Math.asin(drop*DEPTH/size),cam=cos(lean)/DEPTH;
+ return{size,lean,cam,mid:small?(sky+low+drop*(1-front))/2:low-drop*front,tall:min(1.7,min(120,(low-sky)*.22)/(1.5*cos(lean)*size),.42*cam*(1-RIM*DEPTH)/(1.5*sin(lean)))}},mapSize=()=>fit().size;
+// The place of the view switch. The horizon lies below it, and titles keep clear of it.
+let skyline=0;const barOf=()=>artMap.bar??=(b=>{const o=stage.getBoundingClientRect();return[b.left-o.left-8,b.top-o.top,b.right-o.left+8,b.bottom-o.top]})($('#view').getBoundingClientRect());
+// What the pointer is on: a peak, or the name of a whole group.
+const aim=()=>!mapOn()?null:artMap.pick!=null?artMap.peaks[artMap.pick]:artMap.lead!=null?artMap.tags[artMap.lead]:null;
+const mapOn=()=>!!window.artMap&&document.body.classList.contains('at-research');
+const climb=(x,y)=>ease(rise*1.5-hypot(x,y)*.16)*fit().tall;
+const PEAK=.12,MOUND=.22,WIDE=.13,height=(x,y)=>{let z=0;for(const p of artMap.peaks){const q=(x-p.x)**2+(y-p.y)**2;if(q<2)z+=p.h*exp(-sqrt(q+.0004)/PEAK)+MOUND*exp(-q/WIDE)}return z};
+// Heights and slopes of the map on the same mesh as the art.
+function land3(M){const key=window.artMap||null;if(ground&&ground.length==(M+1)**2*3&&groundOf==key)return ground;groundOf=key;const W=M+1,e=6.4/M,o=ground=new Float32Array(W*W*3);if(!key)return o;
+ for(let j=0,n=0;j<W;j++)for(let i=0;i<W;i++,n+=3)o[n]=height(i*e-3.2,j*e-3.2);
+ for(let j=0,n=0;j<W;j++)for(let i=0;i<W;i++,n+=3){const a=i?3:0,b=i<M?3:0,c=j?W*3:0,d=j<M?W*3:0;o[n+1]=(o[n+b]-o[n-a])/((a+b)/3*e);o[n+2]=(o[n+d]-o[n-c])/((c+d)/3/W*e)}return o}
+const stages=()=>{clear=ease(amount/.28);flat=ease((amount-.16)/.36);near=ease((amount-.48)/.4);rise=max(0,min(1,(amount-.54)/.46))};
+// The height of the ground around the crater, between its peaks.
+const rimOf=s=>s.rim??=Array.from({length:48},(_,i)=>s.h(2.5*cos(i/48*2*PI),2.5*sin(i/48*2*PI))).sort((a,b)=>a-b)[24];
+// While the map shows, the art's own clock stands still and only the slow turning goes on.
+// On leaving, the map holds still and fades out; then the home art starts over from the fog.
+let veil=1,circled=[];
+function mapping(now){const dt=min(.05,(now-lastMap)/1000);lastMap=now;const on=mapOn();
+ if(on){if(kept==null){const to=surface(SURF[idx]);next={to,i:idx,rd:0,gen:plan(to,0,4),rays:null}}amount=min(1,amount+dt/2.8);veil=min(1,veil+dt/.3)}
+ else if(amount>0){spin=0;veil-=dt/.4;if(veil<=0){amount=0;veil=1;kept=null;chosen=null;picked=0;advance()}}
+ for(const c of [cv,gv])c.style.opacity=veil<1?veil:'';stages();
+ const p=aim();if(p){chosen=[p.x,p.y];spread=p.r?p.r**2*1.1:.05}picked=max(0,min(1,picked+(p?dt:-dt)/.18));
+ if(on||amount>0){kept??=max(0,(now-start)/1000);start=now-kept*1000;if(on)base+=dt}else kept=null}
+// Labels follow their peaks. Where two would overlap, the older post keeps only its dot.
+function labels(P){if(!mapOn())return;const a=ease((rise-.55)/.45),used=[],hit=b=>used.some(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]),box=(x,y,w,h)=>[x-w/2-5,y-h-2,x+w/2+5,y+2];
+ used.push(barOf());
+ const place=(q,x,y,w)=>max(w/2+12,min(wd-w/2-12,x));
+ const body=artMap.peaks.map(p=>{const b=P([p.x,p.y,rimOf(sc.s)*flat]),t=P([p.x,p.y,rimOf(sc.s)*flat+height(p.x,p.y)*climb(p.x,p.y)]),k=mapSize()*.17;return[b[0]-k,t[1]-8,b[0]+k,b[1]+k*.6]});
+ // A group's name hangs from the near edge of its circle, sliding along it to stay clear of the peaks.
+ const turn=-yaw();for(const g of artMap.tags){g.w??=g.el.offsetWidth;g.tall??=g.el.offsetHeight;let best=0,cost=9;
+  const spot=a=>{const f=-PI/2+a,x=g.r*cos(f),y=g.r*sin(f),q=P([g.x+x*cos(turn)-y*sin(turn),g.y+x*sin(turn)+y*cos(turn),rimOf(sc.s)*flat]);return[place(g,q[0]+sin(a)*g.w*.45,0,g.w),q[1]+3+g.tall]};
+  for(let i=-4;i<=4;i++){const a=i*.3,[x,y]=spot(a),b=box(x,y,g.w,g.tall),v=abs(a)*.4+(abs(a-(g.want??0))>.01?.35:0)+(hit(b)?3:0)+body.filter(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]).length;if(v<cost){cost=v;best=a}}
+  g.want=best;g.at=g.at==null?best:g.at+(best-g.at)*.08;const [x,y]=spot(g.at);g.el.style.transform=`translate(${x-g.w/2}px,${y-g.tall}px)`;g.el.style.opacity=a;used.push(box(x,y,g.w,g.tall))}
+ const order=artMap.peaks.map((p,i)=>i).sort((i,j)=>(j==artMap.pick)-(i==artMap.pick)||(artMap.peaks[j].tag===artMap.lead)-(artMap.peaks[i].tag===artMap.lead)||i-j);
+ for(const p of artMap.peaks){const c=P([p.x,p.y,rimOf(sc.s)*flat+height(p.x,p.y)*climb(p.x,p.y)]);p.sx=c[0];p.sy=c[1]}
+ const dots=artMap.peaks.map(p=>[p.sx-5,p.sy-5,p.sx+5,p.sy+5]),covers=(b,i)=>dots.some((c,j)=>j!=i&&b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]);
+ for(const i of order){const p=artMap.peaks[i],t=p.el.lastElementChild;p.w??=t.offsetWidth;p.tall??=t.offsetHeight;const x=place(p,p.sx,0,p.w),b=box(x,p.sy-10,p.w,p.tall),show=i==artMap.pick||!hit(b)&&!covers(b,i);if(show)used.push(b);
+  p.el.style.transform=`translate(${p.sx-22}px,${p.sy-22}px)`;p.el.style.opacity=a;t.style.transform=`translate(${x-p.sx+22-p.w/2}px,${12-p.tall}px)`;t.style.opacity=show?1:0;t.style.pointerEvents=show?'':'none'}}
 function fineMesh(){const M=coarse?160:320,K=1,n=(M+1)**2;return{M,K,z:new Float32Array(n),g:new Float32Array(n*2),past:new Float32Array(n),heat:new Float32Array(n),T:new Float32Array(n*4),A:new Float32Array(n*4),done:false}}
 const at2=(m,a,x,y)=>{const u=(x+3.2)/6.4*m.M,v=(y+3.2)/6.4*m.M,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>=m.M||j>=m.M)return null;const p=u-i,q=v-j,k=j*(m.M+1)+i;return(a[k]*(1-p)+a[k+1]*p)*(1-q)+(a[k+m.M+1]*(1-p)+a[k+m.M+2]*p)*q};
 function draw(t){const {s,V,cells,rays,goal,end}=sc,cs=getComputedStyle(root),bg=cs.getPropertyValue('--bg').trim(),ink=dark?'#8d8c88':'#6d6c69',{glow:halo,ray:col}=look(),glowUp=2;
- const out=still?0:(round<ROUNDS-1?0:ease((t-end-1.5)/.9)),show=(1-out)*ease(t/.9),gs=(round<ROUNDS-1?1:1-out)*(round?1:ease(t/.9));
- const yw=yaw(t),cy=cos(yw),sy=sin(yw),cp=cos(s.pitch),sp=sin(s.pitch);
- const S=scale()*(s.k||1),cam=s.cam||5.5;let ox=wd/2,oy=max(ht*.54,below+S*3.9)+ht*(s.low||0)*.8; // clear of the name on short screens
- const tall=TALL,P=p=>{const x=p[0]*cy-p[1]*sy,y=p[0]*sy+p[1]*cy,z=p[2]*tall,d=y*cp-z*sp,f=cam/(cam+d);return[ox+x*S*f,oy-(y*sp+z*cp)*S*f,d]};
- const c0=P(goal),z=SIZE>1?1-1/SIZE:0,fine=min(1,.45+.55*SIZE),glow=min(1,.6+.4*SIZE);ox-=(c0[0]-ox)*z;oy-=(c0[1]-oy)*z;
- cx.clearRect(0,0,wd,ht);cx.lineJoin='round';cx.lineCap='round';
- if(mesh)mesh.draw(sc,{t,S,cam,ox,oy,cy,sy,cp,sp,gs,bg,ink,la:dark?.72:.9,lw:min(.8,.3+.09*GAP*S)*fine});
+ const out=still?0:(round<ROUNDS-1?0:ease((t-end-1.5)/.9)),show=(1-out)*ease(t/.9),gs=max(clear,(round<ROUNDS-1?1:1-out)*(round?1:ease(t/.9)));
+ const yw=yaw(t),cy=cos(yw),sy=sin(yw),mix=(a,b)=>a+(b-a)*near,view3=fit(),tilt=mix(s.pitch,view3.lean),cp=cos(tilt),sp=sin(tilt);
+ const S0=scale()*(s.k||1),S=mix(S0,view3.size),cam=mix(s.cam||5.5,view3.cam),piv=rimOf(s)*TALL*near;let ox=wd/2;
+ // The middle of the rim's level is the fixed point: the floor rises to it, and the view closes in on it.
+ const lift=(sz,c,a,b)=>{const z=rimOf(s)*TALL-b;return z*cos(a)*sz*c/(c-z*sin(a))};let oy=mix(max(ht*.54,below+S0*3.9)+ht*(s.low||0)*.8-lift(S0,s.cam||5.5,s.pitch,0),view3.mid)+lift(S,cam,tilt,piv); // clear of the name on short screens
+ const tall=TALL,P=p=>{const x=p[0]*cy-p[1]*sy,y=p[0]*sy+p[1]*cy,z=p[2]*tall-piv,d=y*cp-z*sp,f=cam/(cam+d);return[ox+x*S*f,oy-(y*sp+z*cp)*S*f,d]};
+ const c0=P(goal),z=SIZE>1?1-1/SIZE:0,fine=min(1,.45+.55*SIZE),glow=min(1,.6+.4*SIZE)/zoomed();ox-=(c0[0]-ox)*z;oy-=(c0[1]-oy)*z;
+ cx.clearRect(view.x,view.y,view.w,view.h);cx.lineJoin='round';cx.lineCap='round';
+ if(mesh)mesh.draw(sc,{t,S,cam,piv,ox,oy,cy,sy,cp,sp,gs,bg,ink,la:dark?.72:.9,lw:min(.8,.3+.09*GAP*S)*fine});
  // How much of a ray shows through the parts of the surface in front of it.
  const eye=[-cam*cp*sy,-cam*cp*cy,cam*sp],m=sc.fine,through=([X,Y,Z])=>{const p=[X,Y,Z*tall];const d=[eye[0]-p[0],eye[1]-p[1],eye[2]-p[2]],l=hypot(...d);let o=1,was=null;
   for(let e=.06;e<3;e+=.03){const x=p[0]+d[0]/l*e,y=p[1]+d[1]/l*e,g=at2(m,m.z,x,y),h=g*tall;if(g==null)break;const up=p[2]+d[2]/l*e>h;
@@ -178,14 +254,14 @@ function draw(t){const {s,V,cells,rays,goal,end}=sc,cs=getComputedStyle(root),bg
  for(const r of rays){const span=lit(r,t);if(!span||t<=r.t0)continue;const [lo,hi,tail]=span,seg=[];
   for(let i=0;i<r.path.length-1;i++){const c0=r.cum[i],d=r.cum[i+1]-c0||1;if(r.cum[i+1]<lo||c0>hi)continue;
    const p=P(r.path[i]),q=P(r.path[i+1]),at=x=>{const k=min(1,max(0,(x-c0)/d));return[p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k]};
-   seg.push([at(lo),at(hi),.25+.75*ease((min(hi,c0+d)-tail)/(LEN*.45)),through(r.path[i])])}
+   seg.push([at(lo),at(hi),.25+.75*ease((min(hi,c0+d)-tail)/(LEN*.45)),through(r.path[i])*(1-clear)])}
   if(!seg.length)continue;
   // The glow is one soft stroke, fading toward the tail; the core on top is drawn piece by piece.
   const n=seg.length,a=seg[0][0],b=seg[n-1][1],see=seg.reduce((x,g)=>x+g[3],0)/n,line=hypot(a[0]-b[0],a[1]-b[1])<3,fade=c=>{if(line)return c;const g=cx.createLinearGradient(a[0],a[1],b[0],b[1]);g.addColorStop(0,c+'30');g.addColorStop(.6,c+'ff');return g};
   cx.beginPath();cx.moveTo(a[0],a[1]);for(const q of seg)cx.lineTo(q[1][0],q[1][1]);
   cx.strokeStyle=fade(halo);for(const [w,o] of GLOW){cx.globalAlpha=min(1,o*glowUp)*see;cx.lineWidth=w*glow;cx.stroke()}
-  cx.strokeStyle=col;for(const [p,q,body,v] of seg){cx.globalAlpha=v;cx.lineWidth=3.2*fine*body;cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1]);cx.stroke()}}
- cx.globalAlpha=1}
+  cx.strokeStyle=col;for(const [p,q,body,v] of seg){cx.globalAlpha=v;cx.lineWidth=3.2*fine*body/zoomed();cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1]);cx.stroke()}}
+ cx.globalAlpha=1;labels(P)}
 const ROUNDS=5,rest=()=>round<ROUNDS-1?.35:2.4;
 // The surface drifts slowly back and forth. A click spins it the way it is already turning;
 // a drag turns it by hand and lets it coast. All of it is around the vertical axis.
@@ -212,15 +288,39 @@ function begin(i){const to=surface(SURF[i]);next={to,i,rd:0,gen:plan(to,0,4),ray
 // If frames come slowly, first draw fewer pixels, then a coarser grid. A step that does not help is undone,
 // since some devices hold every page to 30 frames a second to save power.
 let level=0,times=[],before=0,done=false,prev=0;
-function pace(now){const d=now-prev;prev=now;if(done||d>250)return;times.push(d);if(times.length<90)return;
+function pace(now){const d=now-prev;prev=now;if(done||soft||d>250)return;times.push(d);if(times.length<90)return;
  const m=times.sort((a,b)=>a-b)[45];times=[];
  if(before&&m>before*.85){level--;coarse=m>40;done=true;return size()}
  if(m<24){before=0;return}
  if(level==2){coarse=done=true;return}
  before=m;level++;size()}
-function frame(now){if(!sc)return;pace(now);coast(now);const t=(now-start)/1000;if(t>sc.end+rest())advance();else{const a=performance.now();draw(max(0,t));work(max(1.5,4-(performance.now()-a)))}requestAnimationFrame(frame)}
-function size(){const r=max(1,min(2,devicePixelRatio||1)*[1,.75,.5][level]);wd=stage.clientWidth;ht=stage.clientHeight;const name=$('h1');below=name.offsetTop+name.offsetHeight/2;cv.width=gv.width=wd*r;cv.height=gv.height=ht*r;cx.setTransform(r,0,0,r,0,0);if(sc&&(still||level))draw(still?sc.end:max(0,(performance.now()-start)/1000))}
-$('#mode').onclick=()=>{dark=!dark;root.dataset.mode=dark?'dark':'light';try{localStorage.setItem('mode',root.dataset.mode)}catch{}if(still)draw(sc.end)};
+function frame(now){if(!sc)return;pace(now);coast(now);mapping(now);const t=(now-start)/1000;if(kept==null&&t>sc.end+rest())advance();else{const a=performance.now();draw(max(0,t));work(max(1.5,4-(performance.now()-a)))}requestAnimationFrame(frame)}
+// Zooming in. Browser zoom raises devicePixelRatio; a pinch enlarges part of the page instead.
+// Either way the art is redrawn at the screen's own resolution. After a pinch only the part in
+// view is drawn, so a zoomed-in picture never has more pixels than the whole one.
+const vv=window.visualViewport,touch=matchMedia('(pointer: coarse)').matches;
+let view={x:0,y:0,w:1,h:1};
+// How far browser zoom has gone past a sharp screen's normal 2. Lines keep their width on screen.
+const zoomed=()=>touch?1:max(1,devicePixelRatio/2);
+const inSight=()=>{const b=stage.getBoundingClientRect(),x=max(0,vv.offsetLeft-b.left),y=max(0,vv.offsetTop-b.top);return{x,y,w:max(1,min(wd,vv.offsetLeft-b.left+vv.width)-x),h:max(1,min(ht,vv.offsetTop-b.top+vv.height)-y)}};
+function size(){wd=stage.clientWidth;ht=stage.clientHeight;const name=$('#group');below=name.offsetTop+name.offsetHeight/2;
+ const z=vv&&!soft?vv.scale:1,dpr=devicePixelRatio||1,full=wd*ht*min(2,dpr)**2;
+ view=z>1.05?inSight():{x:0,y:0,w:wd,h:ht};
+ let r=max(1,(touch&&z<=1.05?min(2,dpr):dpr)*z);r=min(r,sqrt(max(full,4e6)/(view.w*view.h)))*[1,.75,.5][level];if(soft)r=.6;
+ for(const c of [cv,gv]){c.width=Math.round(view.w*r);c.height=Math.round(view.h*r);Object.assign(c.style,{left:view.x+'px',top:view.y+'px',width:view.w+'px',height:view.h+'px'})}
+ const q=cv.width/view.w;cx.setTransform(q,0,0,q,-view.x*q,-view.y*q);if(sc)draw(still?sc.end:max(0,(performance.now()-start)/1000))}
+// While fingers are moving, keep what is there; if they move past its edge, go back to the whole
+// picture. Sharpen once they rest.
+let rested;const pinch=()=>{clearTimeout(rested);const s=inSight();if(s.x<view.x-1||s.y<view.y-1||s.x+s.w>view.x+view.w+1||s.y+s.h>view.y+view.h+1){view={x:0,y:0,w:wd,h:ht};const q=min(2,devicePixelRatio||1);for(const c of [cv,gv]){c.width=wd*q;c.height=ht*q;Object.assign(c.style,{left:0,top:0,width:'100%',height:'100%'})}cx.setTransform(q,0,0,q,0,0);if(sc)draw(still?sc.end:max(0,(performance.now()-start)/1000))}
+ rested=setTimeout(()=>{times=[];prev=0;size()},150)};
+if(vv){vv.addEventListener('resize',pinch);vv.addEventListener('scroll',pinch)}
+// Out of focus, the art needs far less detail. It changes over once the blur has settled.
+let soft=false,settle;const focus=()=>{clearTimeout(settle);const to=document.body.classList.contains('away')&&!mapOn(),turn=()=>{if(soft!=to){soft=to;times=[];prev=0;size()}};to?settle=setTimeout(turn,1000):turn()};
+addEventListener('hashchange',focus);focus();
+const changed=()=>{if(mapOn()&&mesh)mesh.stale();focus();if(still){amount=mapOn()?1:0;stages();{const p=aim();picked=p?1:0;if(p){chosen=[p.x,p.y];spread=p.r?p.r**2*1.1:.05}}if(sc)draw(sc.end)}};
+addEventListener('viewchange',changed);addEventListener('pickchange',()=>{if(still)changed()});
+addEventListener('resize',()=>{if(window.artMap)artMap.bar=undefined;for(const a of [...window.artMap?.peaks||[],...window.artMap?.tags||[]])a.w=a.tall=undefined});
+addEventListener('modechange',()=>{dark=root.dataset.mode=='dark';if(still)draw(sc.end)});
 seed=1+Date.now()%2147483000;
 new ResizeObserver(size).observe(stage);size();begin(idx);
 if(!still)requestAnimationFrame(frame);
