@@ -9,17 +9,57 @@
 <link rel="preload" href="assets/fonts/sbg-serif-thin.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 </head>
-<body>
+<body class="at-home">
 <header>
-<!-- Team and Research get their links when those pages exist. -->
-<nav aria-label="Main"><a href="./" aria-current="page">Home</a><a aria-disabled="true">Team</a><a aria-disabled="true">Research</a></nav>
+<nav aria-label="Main"><a href="#home" aria-current="page">Home</a><a href="#research">Research</a><a href="#team">Team</a></nav>
 <button id="mode" aria-label="Switch between light and dark"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
 </header>
-<main class="stage" id="stage">
-<h1>Santa Barbara Group</h1>
+<main>
+<section class="stage" id="stage" aria-label="Home">
+<h1 id="group">Santa Barbara Group</h1>
+<div id="lens">
 <canvas id="mesh" aria-hidden="true"></canvas>
 <canvas id="art" tabindex="0" role="img" aria-label="Rays of light crossing a curved surface, which takes shape as a grid. Click, drag or use the left and right arrow keys to turn it."></canvas>
+</div>
+<!-- latest -->
+<p id="latest">New Reading: <a href="research/five-features/">How to fit five features into two dimensions</a></p>
+<!-- /latest -->
+</section>
+<section id="people" aria-labelledby="team-title">
+<h1 id="team-title">Team</h1>
+<ul class="people">
+<li><img class="face art day" src="assets/team/surface-light.jpg" width="640" height="800" alt="The surface from the home page, in place of a photo of Abhijit Brahme"><img class="face art night" src="assets/team/surface-dark.jpg" width="640" height="800" alt="The surface from the home page, in place of a photo of Abhijit Brahme">Abhijit Brahme<a href="mailto:abhijitbrahme@ucsb.edu">abhijitbrahme@ucsb.edu</a></li>
+<li><img class="face" src="assets/team/kwon.jpg" width="640" height="800" alt="Portrait of K. J. Kwon"><a class="name" href="https://kgb0255.github.io/">K. J. Kwon</a><a href="mailto:jameskwon@ucsb.edu">jameskwon@ucsb.edu</a></li>
+<li><img class="face vivid" src="assets/team/schiff.jpg" width="640" height="800" alt="Portrait of Jonathan Schiff">Jonathan Schiff<a href="mailto:jonathanschiff@ucsb.edu">jonathanschiff@ucsb.edu</a></li>
+<li><img class="face vivid" src="assets/team/surgent.jpg" width="640" height="800" alt="Portrait of William Surgent">William Surgent<a href="mailto:wsurgent@ucsb.edu">wsurgent@ucsb.edu</a></li>
+</ul>
+</section>
+<section id="research-page" aria-labelledby="research-title">
+<h1 id="research-title">Research</h1>
+<div class="tools"><div role="group" aria-label="View" id="view"><button data-v="cards">Cards</button><button data-v="list">List</button><button data-v="immersive">Immersive</button></div>
+<div role="group" aria-label="Sort by" id="sort"><span>Sort by</span><button data-v="date">Date</button><button data-v="tags">Tags</button></div></div>
+<div id="list"></div>
+</section>
 </main>
+<!-- posts -->
+<script type="application/json" id="posts">
+[
+ {
+  "url": "research/five-features/",
+  "title": "How to fit five features into two dimensions",
+  "date": "2026-12-24",
+  "sum": "A small network with two hidden units can keep track of five separate features, as long as they rarely appear together.",
+  "tags": [
+   "Toy models",
+   "Superposition"
+  ],
+  "pic": "<svg viewBox=\"-100 -100 200 200\" aria-hidden=\"true\"><circle r=\"70\" fill=\"none\" stroke=\"var(--rule)\"/><path fill=\"none\" stroke=\"var(--mark)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M0 0L-60.1 51.7M-57.1 44.4L-60.1 51.7L-52.4 49.9\"/><path fill=\"none\" stroke=\"var(--mark)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M0 0L30.9 73.0M24.9 68.0L30.9 73.0L31.5 65.2\"/><path fill=\"none\" stroke=\"var(--mark)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M0 0L78.9 -6.8M72.3 -2.6L78.9 -6.8L71.7 -9.8\"/><path fill=\"none\" stroke=\"var(--mark)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M0 0L-67.8 -41.4M-60.0 -40.8L-67.8 -41.4L-63.7 -34.6\"/><path fill=\"none\" stroke=\"var(--mark)\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M0 0L18.2 -77.4M20.1 -69.7L18.2 -77.4L13.1 -71.4\"/><\/svg>"
+ }
+]
+</script>
+<!-- /posts -->
+<script src="assets/mode.js"></script>
+<script src="assets/site.js"></script>
 <script src="assets/home-art.js"></script>
 </body>
 </html>
