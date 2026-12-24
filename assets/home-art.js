@@ -109,7 +109,7 @@ function time(sc){let end=0;const {rays,V}=sc;for(const r of rays){r.t0=.3;r.t1=
  const m=sc.fine;m.A.fill(0);m.T.fill(0);rays.forEach((r,k)=>{const {D,At}=r.fine;for(let i=0;i<D.length;i++){if(D[i]>1)continue;m.A[i*4+k]=1-ease((sqrt(D[i])-FOG*.45)/(FOG*.55));m.T[i*4+k]=r.t0+At[i]*STEP}});if(mesh)mesh.stale();
  sc.end=end;return sc}
 
-let idx=0,round=0,base=0,next=null,sc=null,start=0,wd=0,ht=0,dark=root.dataset.mode=='dark';
+let idx=0,round=0,base=0,next=null,sc=null,start=0,wd=0,ht=0,below=0,dark=root.dataset.mode=='dark';
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ease(x){x=min(1,max(0,x));return x*x*(3-2*x)}
 
@@ -166,7 +166,7 @@ const at2=(m,a,x,y)=>{const u=(x+3.2)/6.4*m.M,v=(y+3.2)/6.4*m.M,i=Math.floor(u),
 function draw(t){const {s,V,cells,rays,goal,end}=sc,cs=getComputedStyle(root),bg=cs.getPropertyValue('--bg').trim(),ink=dark?'#8d8c88':'#6d6c69',{glow:halo,ray:col}=look(),glowUp=2;
  const out=still?0:(round<ROUNDS-1?0:ease((t-end-1.5)/.9)),show=(1-out)*ease(t/.9),gs=(round<ROUNDS-1?1:1-out)*(round?1:ease(t/.9));
  const yw=yaw(t),cy=cos(yw),sy=sin(yw),cp=cos(s.pitch),sp=sin(s.pitch);
- const S=scale()*(s.k||1),cam=s.cam||5.5;let ox=wd/2,oy=ht*(.68+(s.low||0)+(.1-(s.low||0))*min(1,max(0,(SIZE-.3)/.7)));
+ const S=scale()*(s.k||1),cam=s.cam||5.5;let ox=wd/2,oy=max(ht*.54,below+S*3.9)+ht*(s.low||0)*.8; // clear of the name on short screens
  const tall=TALL,P=p=>{const x=p[0]*cy-p[1]*sy,y=p[0]*sy+p[1]*cy,z=p[2]*tall,d=y*cp-z*sp,f=cam/(cam+d);return[ox+x*S*f,oy-(y*sp+z*cp)*S*f,d]};
  const c0=P(goal),z=SIZE>1?1-1/SIZE:0,fine=min(1,.45+.55*SIZE),glow=min(1,.6+.4*SIZE);ox-=(c0[0]-ox)*z;oy-=(c0[1]-oy)*z;
  cx.clearRect(0,0,wd,ht);cx.lineJoin='round';cx.lineCap='round';
@@ -219,7 +219,7 @@ function pace(now){const d=now-prev;prev=now;if(done||d>250)return;times.push(d)
  if(level==2){coarse=done=true;return}
  before=m;level++;size()}
 function frame(now){if(!sc)return;pace(now);coast(now);const t=(now-start)/1000;if(t>sc.end+rest())advance();else{const a=performance.now();draw(max(0,t));work(max(1.5,4-(performance.now()-a)))}requestAnimationFrame(frame)}
-function size(){const r=max(1,min(2,devicePixelRatio||1)*[1,.75,.5][level]);wd=stage.clientWidth;ht=stage.clientHeight;cv.width=gv.width=wd*r;cv.height=gv.height=ht*r;cx.setTransform(r,0,0,r,0,0);if(sc&&(still||level))draw(still?sc.end:max(0,(performance.now()-start)/1000))}
+function size(){const r=max(1,min(2,devicePixelRatio||1)*[1,.75,.5][level]);wd=stage.clientWidth;ht=stage.clientHeight;const name=$('h1');below=name.offsetTop+name.offsetHeight/2;cv.width=gv.width=wd*r;cv.height=gv.height=ht*r;cx.setTransform(r,0,0,r,0,0);if(sc&&(still||level))draw(still?sc.end:max(0,(performance.now()-start)/1000))}
 $('#mode').onclick=()=>{dark=!dark;root.dataset.mode=dark?'dark':'light';try{localStorage.setItem('mode',root.dataset.mode)}catch{}if(still)draw(sc.end)};
 seed=1+Date.now()%2147483000;
 new ResizeObserver(size).observe(stage);size();begin(idx);
