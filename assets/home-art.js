@@ -190,18 +190,21 @@ ${LINES}
   g.drawElements(g.TRIANGLES,m.M*m.M*6,g.UNSIGNED_INT,0)}}})();
 // Heights on a fine mesh. A device that cannot keep up gets half as many lines each way.
 let coarse=false;
-// The map of posts. window.artMap holds its peaks and labels; amount goes from 0 (home art) to 1 (map).
+// The map of posts. window.artMap, from site.js, says where its posts and tags stand and what
+// is pointed at; it is only read here. amount goes from 0 (home art) to 1 (map).
 let amount=0,flat=0,clear=0,rise=0,near=0,chosen=null,picked=0,spread=.05,kept=null,ground=null,groundOf=null,lastMap=0;
 // How the map fits the window: its scale, the tilt, the distance of the eye, and how much heights are
 // stretched. DEPTH sets how fast things shrink with distance. Posts stand between the bottom and the horizon.
 const DEPTH=.17,RIM=2.15,fit=()=>{const small=wd<700,size=wd/(small?6.9:7),front=RIM*DEPTH/(1-RIM*DEPTH),low=ht-(small?170:135),sky=max(60,ht*.13,mapOn()?skyline=barOf()[3]+16:skyline);
  const drop=min((low-sky)/(1+front),.68*size/DEPTH),lean=Math.asin(drop*DEPTH/size),cam=cos(lean)/DEPTH;
  return{size,lean,cam,mid:small?(sky+low+drop*(1-front))/2:low-drop*front,tall:min(1.7,min(120,(low-sky)*.22)/(1.5*cos(lean)*size),.42*cam*(1-RIM*DEPTH)/(1.5*sin(lean)))}},mapSize=()=>fit().size;
+// Sizes on screen, measured when first needed and again after a resize or once a font has loaded.
+let sizes=new WeakMap;const once=(k,f)=>sizes.get(k)??sizes.set(k,f()).get(k),sizeOf=e=>once(e,()=>[e.offsetWidth,e.offsetHeight]);
 // The place of the view switch. The horizon lies below it, and titles keep clear of it.
-let skyline=0;const barOf=()=>artMap.bar??=(b=>{const o=stage.getBoundingClientRect();return[b.left-o.left-8,b.top-o.top,b.right-o.left+8,b.bottom-o.top]})($('#view').getBoundingClientRect());
+let skyline=0;const barOf=()=>once(artMap,()=>{const b=$('#view').getBoundingClientRect(),o=stage.getBoundingClientRect();return[b.left-o.left-8,b.top-o.top,b.right-o.left+8,b.bottom-o.top]});
 // What the pointer is on: a peak, or the name of a whole group.
 const aim=()=>!mapOn()?null:artMap.pick!=null?artMap.peaks[artMap.pick]:artMap.lead!=null?artMap.tags[artMap.lead]:null;
-const mapOn=()=>!!window.artMap&&document.body.classList.contains('at-research');
+const mapOn=()=>document.body.classList.contains('immersed');
 const climb=(x,y)=>ease(rise*1.5-hypot(x,y)*.16)*fit().tall;
 const PEAK=.12,MOUND=.22,WIDE=.13,height=(x,y)=>{let z=0;for(const p of artMap.peaks){const q=(x-p.x)**2+(y-p.y)**2;if(q<2)z+=p.h*exp(-sqrt(q+.0004)/PEAK)+MOUND*exp(-q/WIDE)}return z};
 // Heights and slopes of the map on the same mesh as the art.
@@ -220,21 +223,22 @@ function mapping(now){const dt=min(.05,(now-lastMap)/1000);lastMap=now;const on=
  for(const c of [cv,gv])c.style.opacity=veil<1?veil:'';stages();
  const p=aim();if(p){chosen=[p.x,p.y];spread=p.r?p.r**2*1.1:.05}picked=max(0,min(1,picked+(p?dt:-dt)/.18));
  if(on||amount>0){kept??=max(0,(now-start)/1000);start=now-kept*1000;if(on)base+=dt}else kept=null}
+// Where each group's name is heading along its circle, and where it is now.
+const slides=new WeakMap;
 // Labels follow their peaks. Where two would overlap, the older post keeps only its dot.
-function labels(P){if(!mapOn())return;const a=ease((rise-.55)/.45),used=[],hit=b=>used.some(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]),box=(x,y,w,h)=>[x-w/2-5,y-h-2,x+w/2+5,y+2];
+function labels(P,yw){if(!mapOn())return;const a=ease((rise-.55)/.45),used=[],hit=b=>used.some(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]),box=(x,y,w,h)=>[x-w/2-5,y-h-2,x+w/2+5,y+2];
  used.push(barOf());
  const place=(q,x,y,w)=>max(w/2+12,min(wd-w/2-12,x));
  const body=artMap.peaks.map(p=>{const b=P([p.x,p.y,rimOf(sc.s)*flat]),t=P([p.x,p.y,rimOf(sc.s)*flat+height(p.x,p.y)*climb(p.x,p.y)]),k=mapSize()*.17;return[b[0]-k,t[1]-8,b[0]+k,b[1]+k*.6]});
  // A group's name hangs from the near edge of its circle, sliding along it to stay clear of the peaks.
- const turn=-yaw();for(const g of artMap.tags){g.w??=g.el.offsetWidth;g.tall??=g.el.offsetHeight;let best=0,cost=9;
-  const spot=a=>{const f=-PI/2+a,x=g.r*cos(f),y=g.r*sin(f),q=P([g.x+x*cos(turn)-y*sin(turn),g.y+x*sin(turn)+y*cos(turn),rimOf(sc.s)*flat]);return[place(g,q[0]+sin(a)*g.w*.45,0,g.w),q[1]+3+g.tall]};
-  for(let i=-4;i<=4;i++){const a=i*.3,[x,y]=spot(a),b=box(x,y,g.w,g.tall),v=abs(a)*.4+(abs(a-(g.want??0))>.01?.35:0)+(hit(b)?3:0)+body.filter(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]).length;if(v<cost){cost=v;best=a}}
-  g.want=best;g.at=g.at==null?best:g.at+(best-g.at)*.08;const [x,y]=spot(g.at);g.el.style.transform=`translate(${x-g.w/2}px,${y-g.tall}px)`;g.el.style.opacity=a;used.push(box(x,y,g.w,g.tall))}
+ const turn=-yw;for(const g of artMap.tags){const [w,h]=sizeOf(g.el),was=slides.get(g.el);let best=0,cost=9;
+  const spot=a=>{const f=-PI/2+a,x=g.r*cos(f),y=g.r*sin(f),q=P([g.x+x*cos(turn)-y*sin(turn),g.y+x*sin(turn)+y*cos(turn),rimOf(sc.s)*flat]);return[place(g,q[0]+sin(a)*w*.45,0,w),q[1]+3+h]};
+  for(let i=-4;i<=4;i++){const a=i*.3,[x,y]=spot(a),b=box(x,y,w,h),v=abs(a)*.4+(abs(a-(was?.want??0))>.01?.35:0)+(hit(b)?3:0)+body.filter(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]).length;if(v<cost){cost=v;best=a}}
+  const at=!was||still?best:was.at+(best-was.at)*.08,[x,y]=spot(at);slides.set(g.el,{want:best,at});g.el.style.transform=`translate(${x-w/2}px,${y-h}px)`;g.el.style.opacity=a;used.push(box(x,y,w,h))}
  const order=artMap.peaks.map((p,i)=>i).sort((i,j)=>(j==artMap.pick)-(i==artMap.pick)||(artMap.peaks[j].tag===artMap.lead)-(artMap.peaks[i].tag===artMap.lead)||i-j);
- for(const p of artMap.peaks){const c=P([p.x,p.y,rimOf(sc.s)*flat+height(p.x,p.y)*climb(p.x,p.y)]);p.sx=c[0];p.sy=c[1]}
- const dots=artMap.peaks.map(p=>[p.sx-5,p.sy-5,p.sx+5,p.sy+5]),covers=(b,i)=>dots.some((c,j)=>j!=i&&b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]);
- for(const i of order){const p=artMap.peaks[i],t=p.el.lastElementChild;p.w??=t.offsetWidth;p.tall??=t.offsetHeight;const x=place(p,p.sx,0,p.w),b=box(x,p.sy-10,p.w,p.tall),show=i==artMap.pick||!hit(b)&&!covers(b,i);if(show)used.push(b);
-  p.el.style.transform=`translate(${p.sx-22}px,${p.sy-22}px)`;p.el.style.opacity=a;t.style.transform=`translate(${x-p.sx+22-p.w/2}px,${12-p.tall}px)`;t.style.opacity=show?1:0;t.style.pointerEvents=show?'':'none'}}
+ const tips=artMap.peaks.map(p=>P([p.x,p.y,rimOf(sc.s)*flat+height(p.x,p.y)*climb(p.x,p.y)])),dots=tips.map(([x,y])=>[x-5,y-5,x+5,y+5]),covers=(b,i)=>dots.some((c,j)=>j!=i&&b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]);
+ for(const i of order){const p=artMap.peaks[i],t=p.title,[sx,sy]=tips[i],[w,h]=sizeOf(t),x=place(p,sx,0,w),b=box(x,sy-10,w,h),show=i==artMap.pick||!hit(b)&&!covers(b,i);if(show)used.push(b);
+  p.el.style.transform=`translate(${sx-22}px,${sy-22}px)`;p.el.style.opacity=a;t.style.transform=`translate(${x-sx+22-w/2}px,${12-h}px)`;t.style.opacity=show?1:0;t.style.pointerEvents=show?'':'none'}}
 function fineMesh(){const M=coarse?160:320,K=1,n=(M+1)**2;return{M,K,z:new Float32Array(n),g:new Float32Array(n*2),past:new Float32Array(n),heat:new Float32Array(n),T:new Float32Array(n*4),A:new Float32Array(n*4),done:false}}
 const at2=(m,a,x,y)=>{const u=(x+3.2)/6.4*m.M,v=(y+3.2)/6.4*m.M,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>=m.M||j>=m.M)return null;const p=u-i,q=v-j,k=j*(m.M+1)+i;return(a[k]*(1-p)+a[k+1]*p)*(1-q)+(a[k+m.M+1]*(1-p)+a[k+m.M+2]*p)*q};
 function draw(t){const {s,V,cells,rays,goal,end}=sc,cs=getComputedStyle(root),bg=cs.getPropertyValue('--bg').trim(),ink=dark?'#8d8c88':'#6d6c69',{glow:halo,ray:col}=look(),glowUp=2;
@@ -261,7 +265,7 @@ function draw(t){const {s,V,cells,rays,goal,end}=sc,cs=getComputedStyle(root),bg
   cx.beginPath();cx.moveTo(a[0],a[1]);for(const q of seg)cx.lineTo(q[1][0],q[1][1]);
   cx.strokeStyle=fade(halo);for(const [w,o] of GLOW){cx.globalAlpha=min(1,o*glowUp)*see;cx.lineWidth=w*glow;cx.stroke()}
   cx.strokeStyle=col;for(const [p,q,body,v] of seg){cx.globalAlpha=v;cx.lineWidth=3.2*fine*body/zoomed();cx.beginPath();cx.moveTo(p[0],p[1]);cx.lineTo(q[0],q[1]);cx.stroke()}}
- cx.globalAlpha=1;labels(P)}
+ cx.globalAlpha=1;labels(P,yw)}
 const ROUNDS=5,rest=()=>round<ROUNDS-1?.35:2.4;
 // The surface drifts slowly back and forth. A click spins it the way it is already turning;
 // a drag turns it by hand and lets it coast. All of it is around the vertical axis.
@@ -316,10 +320,10 @@ let rested;const pinch=()=>{clearTimeout(rested);const s=inSight();if(s.x<view.x
 if(vv){vv.addEventListener('resize',pinch);vv.addEventListener('scroll',pinch)}
 // Out of focus, the art needs far less detail. It changes over once the blur has settled.
 let soft=false,settle;const focus=()=>{clearTimeout(settle);const to=document.body.classList.contains('away')&&!mapOn(),turn=()=>{if(soft!=to){soft=to;times=[];prev=0;size()}};to?settle=setTimeout(turn,1000):turn()};
-addEventListener('hashchange',focus);focus();
-const changed=()=>{if(mapOn()&&mesh)mesh.stale();focus();if(still){amount=mapOn()?1:0;stages();{const p=aim();picked=p?1:0;if(p){chosen=[p.x,p.y];spread=p.r?p.r**2*1.1:.05}}if(sc)draw(sc.end)}};
-addEventListener('viewchange',changed);addEventListener('pickchange',()=>{if(still)changed()});
-addEventListener('resize',()=>{if(window.artMap)artMap.bar=undefined;for(const a of [...window.artMap?.peaks||[],...window.artMap?.tags||[]])a.w=a.tall=undefined});
+// After a change of page or view, and once at the start, since site.js runs first.
+const changed=()=>{if(mapOn()&&mesh&&groundOf!=artMap)mesh.stale();focus();if(still){amount=mapOn()?1:0;stages();{const p=aim();picked=p?1:0;if(p){chosen=[p.x,p.y];spread=p.r?p.r**2*1.1:.05}}if(sc)draw(sc.end)}};
+addEventListener('showchange',changed);changed();addEventListener('pickchange',()=>{if(still)changed()});
+addEventListener('resize',()=>{sizes=new WeakMap});document.fonts?.addEventListener('loadingdone',()=>{sizes=new WeakMap;if(still&&sc)draw(sc.end)});
 addEventListener('modechange',()=>{dark=root.dataset.mode=='dark';if(still)draw(sc.end)});
 seed=1+Date.now()%2147483000;
 new ResizeObserver(size).observe(stage);size();begin(idx);
