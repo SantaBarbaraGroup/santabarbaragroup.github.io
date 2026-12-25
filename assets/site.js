@@ -21,11 +21,11 @@ const drawMap=by=>{const c=chart(by),box=$1('#list');
  const els=[...box.querySelectorAll('.peak')],tags=[...box.querySelectorAll('.tag')],peek=$1('#peek');
  const group=p=>c.tags.findIndex(g=>g.t==p.tags[0]);
  const pick=(i,lead=null)=>{const p=by[i];if(p)lead=group(p);if(artMap.pick===i&&artMap.lead===lead)return;artMap.pick=i;artMap.lead=lead;els.forEach((e,j)=>e.classList.toggle('on',j==i||i==null&&lead!=null&&group(by[j])==lead));tags.forEach((e,j)=>e.classList.toggle('on',j==lead));const n=lead==null?0:by.filter(q=>group(q)==lead).length;peek.innerHTML=!p&&n?`<b>${c.tags[lead].t}</b>${n} post${n>1?'s':''}`:p?`<b>${p.sum}</b>${day(p.date)}. ${p.tags.join(', ')}`:'';dispatchEvent(new Event('pickchange'))};
- window.artMap={pick:null,lead:null,peaks:by.map((p,i)=>({x:c.q[i][0],y:c.q[i][1],h:1-.5*i/Math.max(1,by.length-1),tag:group(p),el:els[i]})),tags:c.tags.map((g,i)=>({...g,el:tags[i]}))};
+ // All the art is told: where the posts and tags stand, their elements, and what is pointed at. It measures the labels itself.
+ window.artMap={pick:null,lead:null,peaks:by.map((p,i)=>({x:c.q[i][0],y:c.q[i][1],h:1-.5*i/Math.max(1,by.length-1),tag:group(p),el:els[i],title:els[i].lastElementChild})),tags:c.tags.map((g,i)=>({...g,el:tags[i]}))};
  tags.forEach((e,i)=>{e.onpointerenter=e.onfocus=e.onclick=()=>pick(null,i);e.onpointerleave=v=>{if(v.pointerType!='touch')pick(null)};e.onblur=()=>pick(null)});
  // With a finger, the first tap shows what a peak is and the second opens it.
- els.forEach((e,i)=>{let by='',was=null;e.onpointerdown=v=>{by=v.pointerType;was=artMap.pick};e.onpointerenter=v=>{if(v.pointerType!='touch')pick(i)};e.onpointerleave=v=>{if(v.pointerType!='touch')pick(null)};e.onfocus=()=>{if(by!='touch')pick(i)};e.onblur=()=>pick(null);e.onclick=v=>{if(by=='touch'&&was!==i){v.preventDefault();pick(i)}by=''}});
- document.fonts?.ready.then(()=>{for(const a of [...artMap?.peaks||[],...artMap?.tags||[]])a.w=a.tall=undefined})};
+ els.forEach((e,i)=>{let by='',was=null;e.onpointerdown=v=>{by=v.pointerType;was=artMap.pick};e.onpointerenter=v=>{if(v.pointerType!='touch')pick(i)};e.onpointerleave=v=>{if(v.pointerType!='touch')pick(null)};e.onfocus=()=>{if(by!='touch')pick(i)};e.onblur=()=>pick(null);e.onclick=v=>{if(by=='touch'&&was!==i){v.preventDefault();pick(i)}by=''}})};
 // Fills in the posts for the chosen view and sorting. window.artMap is there only when that view is the map.
 const list=()=>{const by=posts,tags=[...new Set(by.flatMap(p=>p.tags))].sort();
  $1('#list').dataset.view=view;
