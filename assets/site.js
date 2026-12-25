@@ -6,7 +6,7 @@ const posts=JSON.parse(document.querySelector('#posts').textContent);
 const pages={home:'',team:'Team',research:'Research'},$1=s=>document.querySelector(s);
 const day=d=>new Date(d+'T12:00').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
 const keep=(k,ok)=>{try{const v=localStorage.getItem(k);if(ok.includes(v))return v}catch{}return ok[0]};
-let view=keep('view',['cards','list','immersive']),sort=keep('sort',['date','tags']),shown=false;
+let view=keep('view',['cards','list','immersive']),sort=keep('sort',['date','tags']);
 const item=p=>`<li><a class="p" href="${p.url}"><div class="pic">${p.pic}</div><div class="words"><h3>${p.title}</h3><p class="sum">${p.sum}</p><p class="meta date">${day(p.date)}</p><p class="meta">${p.tags.join(', ')}</p></div></a></li>`;
 const ul=a=>`<ul class="posts">${a.map(item).join('')}</ul>`;
 // Where each post stands on the map: near its first tag, pulled toward its others, and never too close to a neighbour.
@@ -26,18 +26,20 @@ const drawMap=by=>{const c=chart(by),box=$1('#list');
  // With a finger, the first tap shows what a peak is and the second opens it.
  els.forEach((e,i)=>{let by='',was=null;e.onpointerdown=v=>{by=v.pointerType;was=artMap.pick};e.onpointerenter=v=>{if(v.pointerType!='touch')pick(i)};e.onpointerleave=v=>{if(v.pointerType!='touch')pick(null)};e.onfocus=()=>{if(by!='touch')pick(i)};e.onblur=()=>pick(null);e.onclick=v=>{if(by=='touch'&&was!==i){v.preventDefault();pick(i)}by=''}});
  document.fonts?.ready.then(()=>{for(const a of [...artMap?.peaks||[],...artMap?.tags||[]])a.w=a.tall=undefined})};
-const list=()=>{const by=posts,tags=[...new Set(by.flatMap(p=>p.tags))].sort(),map=view=='immersive'&&posts.length>0;
- $1('#list').dataset.view=view;body.classList.toggle('immersed',map);
- if(map)drawMap(by);else{window.artMap=null;$1('#list').innerHTML=sort=='date'?ul(by):tags.map(t=>`<h2>${t}</h2>`+ul(by.filter(p=>p.tags.includes(t)))).join('')}
- for(const b of document.querySelectorAll('.tools button'))b.setAttribute('aria-pressed',b.dataset.v==view||b.dataset.v==sort);dispatchEvent(new Event('viewchange'))};
-for(const b of document.querySelectorAll('.tools button'))b.onclick=()=>{const k=b.parentNode.id;k=='view'?view=b.dataset.v:sort=b.dataset.v;try{localStorage.setItem(k,b.dataset.v)}catch{}list();scrollTo(0,0)};
-list();
-const go=()=>{const h=location.hash.slice(1),at=h in pages?h:'home';
- for(const p in pages)body.classList.toggle('at-'+p,p==at);body.classList.toggle('away',at!='home');
- team.inert=at!='team';document.querySelector('#art').tabIndex=at=='home'||at=='research'&&view=='immersive'?0:-1;
+// Fills in the posts for the chosen view and sorting. window.artMap is there only when that view is the map.
+const list=()=>{const by=posts,tags=[...new Set(by.flatMap(p=>p.tags))].sort();
+ $1('#list').dataset.view=view;
+ if(view=='immersive'&&posts.length)drawMap(by);else{window.artMap=null;$1('#list').innerHTML=sort=='date'?ul(by):tags.map(t=>`<h2>${t}</h2>`+ul(by.filter(p=>p.tags.includes(t)))).join('')}
+ for(const b of document.querySelectorAll('.tools button'))b.setAttribute('aria-pressed',b.dataset.v==view||b.dataset.v==sort)};
+for(const b of document.querySelectorAll('.tools button'))b.onclick=()=>{const k=b.parentNode.id;k=='view'?view=b.dataset.v:sort=b.dataset.v;try{localStorage.setItem(k,b.dataset.v)}catch{}list();show();scrollTo(0,0)};
+// What is showing is decided only here: the page, from the address, and whether the map is on. Changes of page and
+// of view both end here. The art hears of it through showchange, and reads the away and immersed classes.
+const show=()=>{const h=location.hash.slice(1),at=h in pages?h:'home',map=at=='research'&&!!window.artMap;
+ for(const p in pages)body.classList.toggle('at-'+p,p==at);body.classList.toggle('away',at!='home');body.classList.toggle('immersed',map);
+ team.inert=at!='team';$1('#art').tabIndex=at=='home'||map?0:-1;
  for(const a of document.querySelectorAll('nav a'))a.hash=='#'+at?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
- document.title=(pages[at]?pages[at]+' · ':'')+'Santa Barbara Group';
- // On the first load the browser puts back the place a visitor left, such as after reading a post.
- if(shown)scrollTo(0,0);shown=true};
-addEventListener('hashchange',go);go();
+ document.title=(pages[at]?pages[at]+' · ':'')+'Santa Barbara Group';dispatchEvent(new Event('showchange'))};
+// Not on the first load: there the browser puts back the place a visitor left, such as after reading a post.
+addEventListener('hashchange',()=>{show();scrollTo(0,0)});
+list();show();
 }
